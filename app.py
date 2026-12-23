@@ -34,7 +34,7 @@ PW_HEADERS_BASE = {
 BENTO4_URL = "https://www.bok.net/Bento4/binaries/Bento4-SDK-1-6-0-641.x86_64-microsoft-win32.zip"
 FFMPEG_URL = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
 NM3U8_RELEASES_API = "https://api.github.com/repos/nilaoda/N_m3u8DL-RE/releases"
-HEADERS = {"User-Agent": "PW-Web-App/2.0"}
+HEADERS = {"User-Agent": "PW-Web-App/2.1"}
 
 HTML = """<!doctype html>
 <html lang="en">
@@ -62,11 +62,7 @@ HTML = """<!doctype html>
       border-radius: 12px;
       padding: 20px;
     }
-    .tabs {
-      display: flex;
-      gap: 8px;
-      margin-bottom: 16px;
-    }
+    .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
     .tab {
       flex: 1;
       padding: 8px;
@@ -78,14 +74,10 @@ HTML = """<!doctype html>
       font-size: 13px;
       font-weight: 600;
     }
-    .tab.active {
-      background: #2563eb;
-      border-color: #2563eb;
-      color: #fff;
-    }
+    .tab.active { background: #2563eb; border-color: #2563eb; color: #fff; }
     h1 { margin: 0 0 14px; font-size: 18px; }
     label { display: block; font-size: 12px; color: #a1a1aa; margin: 12px 0 4px; }
-    input, select, button {
+    input, textarea, select, button {
       width: 100%;
       padding: 10px 12px;
       border-radius: 8px;
@@ -94,6 +86,7 @@ HTML = """<!doctype html>
       color: #f3f4f6;
       font-size: 14px;
     }
+    textarea { min-height: 76px; resize: vertical; font-family: monospace; font-size: 12px; }
     button.primary {
       margin-top: 14px;
       background: #2563eb;
@@ -110,6 +103,7 @@ HTML = """<!doctype html>
     }
     button:disabled { opacity: 0.6; cursor: not-allowed; }
     .hidden { display: none; }
+    .hint { font-size: 11px; color: #a1a1aa; line-height: 1.45; margin-top: 8px; }
     #status { margin-top: 12px; font-size: 13px; color: #a1a1aa; min-height: 18px; word-break: break-word; }
     .list-item {
       padding: 10px;
@@ -139,22 +133,20 @@ HTML = """<!doctype html>
     <h1>PW Lecture Downloader</h1>
 
     <div class="tabs">
-      <button class="tab active" id="tabLogin" type="button">Login with PW</button>
+      <button class="tab active" id="tabLogin" type="button">PW Token Login</button>
       <button class="tab" id="tabManual" type="button">Manual MPD</button>
     </div>
 
     <div id="panelLogin">
-      <div id="stepPhone">
-        <label for="phone">Registered Mobile Number (10 digits)</label>
-        <input id="phone" type="tel" maxlength="10" placeholder="9876543210" />
-        <button class="primary" id="sendOtpBtn" type="button">Send OTP</button>
-      </div>
-
-      <div id="stepOtp" class="hidden">
-        <label for="otp">Enter OTP</label>
-        <input id="otp" type="text" maxlength="6" placeholder="123456" />
-        <button class="primary" id="verifyOtpBtn" type="button">Verify & Login</button>
-        <button class="secondary" id="backPhoneBtn" type="button">Change Number</button>
+      <div id="stepToken">
+        <label for="tokenInput">Paste your PW Bearer Token</label>
+        <textarea id="tokenInput" placeholder="eyJhbGciOi..."></textarea>
+        <button class="primary" id="tokenLoginBtn" type="button">Login with Token</button>
+        <p class="hint">
+          How to get it: Open <strong>pw.live</strong> while logged in → press <strong>F12</strong> →
+          <strong>Network</strong> tab → refresh → click any <strong>api.penpencil.co</strong> request →
+          copy the value after <code>authorization: Bearer </code>.
+        </p>
       </div>
 
       <div id="stepLoggedIn" class="hidden">
@@ -232,69 +224,42 @@ HTML = """<!doctype html>
       panelLogin.classList.add("hidden");
     };
 
-    const stepPhone = document.getElementById("stepPhone");
-    const stepOtp = document.getElementById("stepOtp");
+    const stepToken = document.getElementById("stepToken");
     const stepLoggedIn = document.getElementById("stepLoggedIn");
     const batchSelect = document.getElementById("batchSelect");
     const subjectWrap = document.getElementById("subjectWrap");
     const subjectSelect = document.getElementById("subjectSelect");
     const lectureList = document.getElementById("lectureList");
 
-    let currentPhone = "";
-
     async function checkSession() {
       const res = await fetch("/api/session");
       const data = await res.json();
       if (data.logged_in) {
-        stepPhone.classList.add("hidden");
-        stepOtp.classList.add("hidden");
+        stepToken.classList.add("hidden");
         stepLoggedIn.classList.remove("hidden");
         loadBatches();
       }
     }
 
-    document.getElementById("sendOtpBtn").onclick = async () => {
-      currentPhone = document.getElementById("phone").value.trim();
-      if (!/^\\d{10}$/.test(currentPhone)) {
-        status.textContent = "Enter a valid 10-digit mobile number.";
+    document.getElementById("tokenLoginBtn").onclick = async () => {
+      const token = document.getElementById("tokenInput").value.trim();
+      if (!token) {
+        status.textContent = "Please paste your Bearer token first.";
         return;
       }
-      status.textContent = "Sending OTP...";
-      const res = await fetch("/api/send-otp", {
+      status.textContent = "Verifying token...";
+      const res = await fetch("/api/token-login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: currentPhone }),
+        body: JSON.stringify({ token }),
       });
       const data = await res.json();
       if (!res.ok) {
-        status.textContent = "Error: " + (data.error || "Could not send OTP.");
-        return;
-      }
-      status.textContent = "OTP sent to +91 " + currentPhone;
-      stepPhone.classList.add("hidden");
-      stepOtp.classList.remove("hidden");
-    };
-
-    document.getElementById("backPhoneBtn").onclick = () => {
-      stepOtp.classList.add("hidden");
-      stepPhone.classList.remove("hidden");
-    };
-
-    document.getElementById("verifyOtpBtn").onclick = async () => {
-      const otp = document.getElementById("otp").value.trim();
-      status.textContent = "Verifying OTP...";
-      const res = await fetch("/api/verify-otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: currentPhone, otp }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        status.textContent = "Error: " + (data.error || "Invalid OTP.");
+        status.textContent = "Error: " + (data.error || "Invalid token.");
         return;
       }
       status.textContent = "Logged in! Loading your batches...";
-      stepOtp.classList.add("hidden");
+      stepToken.classList.add("hidden");
       stepLoggedIn.classList.remove("hidden");
       loadBatches();
     };
@@ -302,7 +267,7 @@ HTML = """<!doctype html>
     document.getElementById("logoutBtn").onclick = async () => {
       await fetch("/api/logout", { method: "POST" });
       stepLoggedIn.classList.add("hidden");
-      stepPhone.classList.remove("hidden");
+      stepToken.classList.remove("hidden");
       lectureList.innerHTML = "";
       status.textContent = "Logged out.";
     };
@@ -540,61 +505,20 @@ def api_session():
     return jsonify({"logged_in": bool(session.get("pw_token"))})
 
 
+@app.route("/api/token-login", methods=["POST"])
+def api_token_login():
+    data = request.get_json(silent=True) or {}
+    token = str(data.get("token", "")).strip().removeprefix("Bearer ").strip()
+    if not token:
+        return jsonify({"error": "Token is required."}), 400
+    session["pw_token"] = token
+    return jsonify({"ok": True})
+
+
 @app.route("/api/logout", methods=["POST"])
 def api_logout():
     session.pop("pw_token", None)
     return jsonify({"ok": True})
-
-
-@app.route("/api/send-otp", methods=["POST"])
-def api_send_otp():
-    data = request.get_json(silent=True) or {}
-    phone = str(data.get("phone", "")).strip()
-    if not re.match(r"^\d{10}$", phone):
-        return jsonify({"error": "Invalid 10-digit phone number."}), 400
-    try:
-        r = requests.post(
-            f"{PW_API_BASE}/v1/users/get-otp",
-            headers=_pw_headers(),
-            json={"username": phone, "countryCode": "+91", "organizationId": "5eb393ee95fab7468a79d189"},
-            timeout=15,
-        )
-        if r.status_code not in (200, 201):
-            return jsonify({"error": f"PW API error ({r.status_code}): {r.text[:160]}"}), 400
-        return jsonify({"ok": True})
-    except Exception as exc:
-        return jsonify({"error": str(exc)}), 500
-
-
-@app.route("/api/verify-otp", methods=["POST"])
-def api_verify_otp():
-    data = request.get_json(silent=True) or {}
-    phone = str(data.get("phone", "")).strip()
-    otp = str(data.get("otp", "")).strip()
-    if not phone or not otp:
-        return jsonify({"error": "Phone and OTP are required."}), 400
-    try:
-        r = requests.post(
-            f"{PW_API_BASE}/v3/oauth/token",
-            headers=_pw_headers(),
-            json={
-                "username": phone,
-                "otp": otp,
-                "client_id": "system-admin",
-                "client_secret": "system-admin",
-                "grant_type": "password",
-                "organizationId": "5eb393ee95fab7468a79d189",
-            },
-            timeout=15,
-        )
-        body = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
-        token = (body.get("data") or {}).get("access_token") or body.get("access_token")
-        if not token:
-            return jsonify({"error": body.get("error", {}).get("message") or f"Login failed ({r.status_code})."}), 401
-        session["pw_token"] = token
-        return jsonify({"ok": True})
-    except Exception as exc:
-        return jsonify({"error": str(exc)}), 500
 
 
 @app.route("/api/batches")
@@ -604,6 +528,9 @@ def api_batches():
     try:
         r = requests.get(f"{PW_API_BASE}/v3/batches/my-batches?mode=1&amount=paid&page=1", headers=_pw_headers(), timeout=15)
         body = r.json()
+        if r.status_code == 401:
+            session.pop("pw_token", None)
+            return jsonify({"error": "Token expired or invalid. Please log in again."}), 401
         return jsonify({"batches": body.get("data") or []})
     except Exception as exc:
         return jsonify({"error": str(exc)}), 500
@@ -615,7 +542,7 @@ def api_subjects(batch_id: str):
         return jsonify({"error": "Not logged in."}), 401
     try:
         r = requests.get(f"{PW_API_BASE}/v3/batches/{batch_id}/details", headers=_pw_headers(), timeout=15)
-        data = (r.json().get("data") or {})
+        data = r.json().get("data") or {}
         return jsonify({"subjects": data.get("subjects") or []})
     except Exception as exc:
         return jsonify({"error": str(exc)}), 500
